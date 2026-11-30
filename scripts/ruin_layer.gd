@@ -13,6 +13,7 @@ extends Node3D
 ## and what is left either side stays as two walls.
 
 const RuinBuilder := preload("res://scripts/ruin_builder.gd")
+const HouseBuilder := preload("res://scripts/house_builder.gd")
 
 ## The age changed (the dial, or undo and redo putting an older one back).
 signal age_changed(value: float)
@@ -25,6 +26,7 @@ var props
 var records: Array = []
 var age := 0.35
 var material := ShaderMaterial.new()
+var roof_material := ShaderMaterial.new()
 ## What ruins stand on: the ground, or a raised floor where there is one.
 var ground: Ground
 ## The storey new pieces are being built on (NAN: the ground). The brush
@@ -62,6 +64,8 @@ func setup(island_data, prop_layer) -> void:
 	ground = _ground_below(-INF)
 	material.shader = load("res://shaders/ruin_stone.gdshader")
 	material.set_shader_parameter("age", age)
+	roof_material.shader = load("res://shaders/roof.gdshader")
+	roof_material.set_shader_parameter("age", age)
 	_preview = MeshInstance3D.new()
 	_preview.material_override = material
 	add_child(_preview)
@@ -89,6 +93,7 @@ func _ground_below(limit: float) -> Ground:
 func set_age(value: float) -> void:
 	age = value
 	material.set_shader_parameter("age", age)
+	roof_material.set_shader_parameter("age", age)
 	age_changed.emit(age)
 	for r in records:
 		_rebuild(r)
@@ -201,6 +206,42 @@ func add_stairs(a: Vector2, b: Vector2, height: float, seed: int) -> void:
 	_add({"kind": "stairs", "a": [a.x, a.y], "b": [b.x, b.y], "seed": seed, "height": height})
 
 
+## A house: a square or round shape at `at`, `size` across (w, d), its
+## walls `height` tall. Returns its record, to be shaped further.
+func add_house(shape: String, at: Vector2, size: Vector2, height: float, rot: float, roof: String, seed: int) -> Dictionary:
+	var rec := {"kind": "house", "shape": shape, "at": [at.x, at.y], "size": [size.x, size.y],
+		"height": height, "rot": rot, "roof": roof, "seed": seed}
+	_add(rec)
+	return rec
+
+
+## A house was moved, turned or resized: build it again where it stands now,
+## and give back the ground it left.
+func change_house(rec: Dictionary, before: Rect2) -> void:
+	data.clear_occupied(before.get_center(), before.size.length() * 0.5)
+	reclaim(before.get_center(), before.size.length() * 0.5 + 1.0)
+	props.reclaim(before.get_center(), before.size.length() * 0.5 + 1.0)
+	_mark(rec)
+	_rebuild(rec)
+
+
+func remove_house(rec: Dictionary) -> void:
+	var box := _bounds(rec)
+	_drop(rec)
+	data.clear_occupied(box.get_center(), box.size.length() * 0.5)
+	reclaim(box.get_center(), box.size.length() * 0.5 + 1.0)
+	props.reclaim(box.get_center(), box.size.length() * 0.5 + 1.0)
+
+
+## Whether p lies inside house r's walls (or within `margin` of them).
+func in_house(r: Dictionary, p: Vector2, margin := 0.0) -> bool:
+	var local := (p - _v(r.at)).rotated(-float(r.rot))
+	if r.shape == "round":
+		return local.length() < float(r.size[0]) * 0.5 + RuinBuilder.WALL_THICK * 0.5 + margin
+	var half := Vector2(float(r.size[0]), float(r.size[1])) * 0.5 + Vector2.ONE * (RuinBuilder.WALL_THICK * 0.5 + margin)
+	return absf(local.x) < half.x and absf(local.y) < half.y
+
+
 func _add(rec: Dictionary) -> void:
 	if not is_nan(build_base):
 		rec.base = build_base
@@ -292,7 +333,7 @@ func snap_point(p: Vector2) -> Vector2:
 	var best := p
 	var best_d := SNAP
 	for r in records:
-		if r.kind == "floor":
+		if r.kind == "floor" or r.kind == "house":
 			continue
 		for e in _ends(r):
 			var d := p.distance_to(e)
@@ -312,7 +353,7 @@ func _ends(r: Dictionary) -> Array:
 			return [_v(r.pts[0]), _v(r.pts[r.pts.size() - 1])]
 		"pillar":
 			return [_v(r.at)]
-		"floor":
+		"floor", "house":
 			return []
 		_:
 			return [_v(r.a), _v(r.b)]
@@ -423,6 +464,8 @@ func _top(r: Dictionary) -> float:
 			var a := _v(r.a)
 			var b := _v(r.b)
 			return maxf(g.sample_height(a.x, a.y), g.sample_height(b.x, b.y)) - 0.1 + float(r.height) + a.distance_to(b) * 0.5 + 0.2
+		"house":
+			return HouseBuilder.ridge_height(g, r)
 	return NAN
 
 
@@ -449,6 +492,8 @@ func _on_top(r: Dictionary, p: Vector2, margin := 0.0) -> bool:
 					return true
 		"arch":
 			return _segment_distance(p, _v(r.a), _v(r.b)) < 0.4 + margin
+		"house":
+			return in_house(r, p, margin)
 	return false
 
 
@@ -468,6 +513,9 @@ func meshes() -> Array:
 		var mi := node as MeshInstance3D
 		if mi and mi.mesh and not mi.is_queued_for_deletion():
 			out.append([mi.mesh, mi.global_transform])
+			var roof := mi.get_node_or_null("Roof") as MeshInstance3D
+			if roof and roof.mesh:
+				out.append([roof.mesh, roof.global_transform])
 	return out
 
 
@@ -649,6 +697,10 @@ func remove_near(c: Vector2, radius: float) -> bool:
 	var changed := false
 	for r in records.duplicate():
 		match r.kind:
+			"house":
+				if in_house(r, c, radius * 0.5):
+					changed = true
+					_drop(r)
 			"wall":
 				if _cut_wall(r, c, radius):
 					changed = true
@@ -770,6 +822,7 @@ func restore(state: Array) -> void:
 	records = (state[0] as Array).duplicate(true)
 	age = state[1]
 	material.set_shader_parameter("age", age)
+	roof_material.set_shader_parameter("age", age)
 	age_changed.emit(age)
 	_reindex()
 	for r in records:
@@ -794,6 +847,9 @@ func _bounds(r: Dictionary) -> Rect2:
 	var pts: Array = _ends(r)
 	if r.kind == "wall":
 		pts = Array(_path(r))
+	elif r.kind == "house":
+		var reach := Vector2(float(r.size[0]), float(r.size[1])).length() * 0.5 + 0.6
+		return Rect2(_v(r.at) - Vector2.ONE * reach, Vector2.ONE * reach * 2.0)
 	elif r.kind == "floor":
 		pts = []
 		for c in r.cells:
@@ -843,6 +899,16 @@ func _rebuild(r: Dictionary) -> void:
 		"floor":
 			var below := _ground_below(float(r.level)) if r.raised else ground
 			node.mesh = RuinBuilder.paving(below, r.cells, float(r.level), r.raised, seed, age, _holds, r.get("holes", []))
+		"house":
+			var parts := HouseBuilder.build(_ground_for(r), r, age)
+			node.mesh = parts[0]
+			var roof: MeshInstance3D = node.get_node_or_null("Roof")
+			if roof == null:
+				roof = MeshInstance3D.new()
+				roof.name = "Roof"
+				roof.material_override = roof_material
+				node.add_child(roof)
+			roof.mesh = parts[1]
 
 
 ## The doorways the arches set into this wall cut through it.
@@ -878,6 +944,10 @@ func _mark(r: Dictionary) -> void:
 		"stairs":
 			for p in _sampled(PackedVector2Array([_v(r.a), _v(r.b)]), 0.3):
 				data.stamp_splat(p, 1.0, foot, 0.5)
+		"house":
+			for path in HouseBuilder.footprint(r):
+				for p in _sampled(path, 0.4):
+					data.stamp_splat(p, 0.9, foot, 0.55)
 		"floor":
 			if not r.raised:
 				for c in r.cells:
@@ -898,6 +968,16 @@ func _claim(r: Dictionary) -> void:
 		"stairs":
 			for p in _sampled(PackedVector2Array([_v(r.a), _v(r.b)]), 0.3):
 				data.stamp_occupied(p, 0.75)
+		"house":
+			var box := _bounds(r)
+			var x := box.position.x
+			while x < box.end.x:
+				var z := box.position.y
+				while z < box.end.y:
+					if in_house(r, Vector2(x, z)):
+						data.stamp_occupied(Vector2(x, z), 0.35)
+					z += 0.3
+				x += 0.3
 		"floor":
 			if not r.raised:
 				for c in r.cells:
@@ -931,6 +1011,9 @@ func covers(p: Vector2) -> bool:
 					return true
 			"floor":
 				if not r.raised and _on_floor_cell(r, p):
+					return true
+			"house":
+				if in_house(r, p, 0.1):
 					return true
 	return false
 

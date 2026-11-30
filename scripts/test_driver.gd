@@ -10,6 +10,22 @@ const Catalog := preload("res://scripts/prop_catalog.gd")
 static func run(main: Node, name: String) -> void:
 	await _frames(main, 20)
 	match name:
+		"houses":
+			# a square house with a tiled roof, a tall round one with thatch,
+			# and a small thatched cottage; --age= ages them
+			main.props.remove_near(0.0, 0.0, 9.0)
+			var R = main.ruins
+			for a in OS.get_cmdline_user_args():
+				if a.begins_with("--ruin_age="):
+					R.age = float(a.substr(11))
+			R.add_house("square", Vector2(-1.5, 0.5), Vector2(4.2, 3.2), 4.8, 0.3, "tile", 11)
+			R.add_house("round", Vector2(3.2, -1.8), Vector2(3.0, 3.0), 5.0, 0.0, "thatch", 12)
+			R.add_house("square", Vector2(2.8, 3.2), Vector2(2.6, 2.2), 2.4, -0.5, "thatch", 13)
+			R.set_age(R.age)
+			main.rig.goal_yaw = deg_to_rad(-20.0)
+			main.rig.goal_pitch = deg_to_rad(26.0)
+			main.ui.set_collapsed(true)
+			await _frames(main, 30)
 		"slope_water":
 			# water drawn from the top of a hill down its side toward the edge:
 			# it should run down the slope as a stream, not dig walls
