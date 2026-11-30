@@ -59,6 +59,7 @@ var _scatter_dials: Array = []   # Täthet and Klungor, for painting things out
 var _kind_dials := {}             # kind -> its box of style dials
 
 const DOCK_WIDTH := 372
+const HOUSE_TIP := "Klicka på marken för ett hus, klicka på ett hus för att välja det. Dra i handtagen: rött bredare, blått djupare, grönt högre (en våning per 2,4 m), vitt eller huset självt flyttar det. Q E vrider, Delete tar bort"
 const MARGIN := 16
 
 
@@ -981,8 +982,34 @@ func _ruins_row() -> Control:
 		_tool_button("Valv", Brush.Tool.ARCH, null, "Dra från den ena foten till den andra. Längs en mur blir valvet en öppning i muren"),
 		_tool_button("Trappa", Brush.Tool.STAIRS, null, "Dra från nedersta steget uppåt"),
 		_tool_button("Golv", Brush.Tool.FLOOR, null, "Måla stengolv på marken, eller mer av en våning du börjar på"),
-		_tool_button("Övervåning", Brush.Tool.STOREY, null, "Klicka på en trappa, pelare, mur eller ett golv och måla: en ny våning läggs på dess topp. På bar mark hamnar den en Höjd upp"),
 	]))
+	var square_house := _tool_button("Fyrkantigt hus", Brush.Tool.HOUSE, null, HOUSE_TIP)
+	square_house.toggled.connect(func(on: bool) -> void:
+		if on:
+			main.house_tool.set_shape("square"))
+	var round_house := _tool_button("Runt hus", Brush.Tool.HOUSE, null, HOUSE_TIP)
+	round_house.toggled.connect(func(on: bool) -> void:
+		if on:
+			main.house_tool.set_shape("round"))
+	var roofs := ButtonGroup.new()
+	var roof_buttons := []
+	for pair in [["Tegeltak", "tile", "Tak av lerpannor"], ["Halmtak", "thatch", "Tak av halm"]]:
+		var b := Button.new()
+		b.text = pair[0]
+		b.tooltip_text = pair[2] + ". Gäller nya hus och det hus du har valt"
+		b.toggle_mode = true
+		b.button_group = roofs
+		b.focus_mode = Control.FOCUS_NONE
+		b.theme_type_variation = "SmallButton"
+		b.button_pressed = main.house_tool.roof == pair[1]
+		var kind: String = pair[1]
+		b.toggled.connect(func(on: bool) -> void:
+			if on:
+				main.house_tool.set_roof(kind))
+		buttons[pair[0]] = b
+		roof_buttons.append(b)
+	row.add_child(_section("Hus", [square_house, round_house]))
+	row.add_child(_section("Tak", roof_buttons))
 	row.add_child(_section("Öppningar", [
 		_tool_button("Dörr", Brush.Tool.DOOR, null, "Klicka på en mur för en dörröppning, dra längs muren för fler"),
 		_tool_button("Fönster", Brush.Tool.WINDOW, null, "Klicka på en mur för ett fönster, dra längs muren för fler"),
@@ -996,7 +1023,9 @@ func _ruins_row() -> Control:
 	var height := _slider("Höjd", 0.5, 5.0, brush.ruin_height, func(v: float) -> void: brush.ruin_height = v, "m", 0.1)
 	dials.add_child(height.get_parent())
 	# moss follows the dial live; stones fall when you let go
-	var age := _slider("Ålder", 0.0, 1.0, ruins.age, func(v: float) -> void: ruins.material.set_shader_parameter("age", v), "%")
+	var age := _slider("Ålder", 0.0, 1.0, ruins.age, func(v: float) -> void:
+		ruins.material.set_shader_parameter("age", v)
+		ruins.roof_material.set_shader_parameter("age", v), "%")
 	age.drag_started.connect(func() -> void: brush.push_undo())
 	age.drag_ended.connect(func(_changed: bool) -> void: ruins.set_age(age.value))
 	_age_slider = age

@@ -29,6 +29,7 @@ const Settings := preload("res://scripts/settings.gd")
 const Brand := preload("res://scripts/brand.gd")
 const Audio := preload("res://scripts/audio.gd")
 const Tips := preload("res://scripts/tips.gd")
+const HouseTool := preload("res://scripts/house_tool.gd")
 
 ## The island saves itself this often (seconds) while it is being built.
 const AUTOSAVE_EVERY := 150.0
@@ -48,6 +49,7 @@ var warmup   # the loading screen while it lasts
 var menus    # title screen, pause, settings, gallery
 var audio    # music, the island's sounds, the tools'
 var tips     # first steps for someone new
+var house_tool
 ## The island being built: its file in the gallery and its name. Empty
 ## until building starts on an island that has not been saved yet.
 var island_path := ""
@@ -147,6 +149,10 @@ func _ready() -> void:
 	brush.setup(data, view, props, ruins, rig.camera)
 	brush.roots = roots
 	brush.changed.connect(_on_ground_changed)
+	house_tool = HouseTool.new()
+	add_child(house_tool)
+	house_tool.setup(brush, ruins, rig.camera)
+	brush.house_tool = house_tool
 
 	audio = Audio.new()
 	add_child(audio)

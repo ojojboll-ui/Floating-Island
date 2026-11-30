@@ -209,5 +209,11 @@ EN = {
     "Väder och Ljus ändrar stämningen: prova en kväll med eldflugor.": "Weather and Light change the mood: try an evening with fireflies.",
     "När du är nöjd sparar Export bilder, filmer och bakgrunder av ön.": "When you are happy, Export saves pictures, films and wallpapers of the island.",
     "Inga fler tips": "No more tips",
+    "Fyrkantigt hus": "Square house", "Runt hus": "Round house", "Hus": "Houses", "Tak": "Roof",
+    "Tegeltak": "Tiles", "Halmtak": "Thatch", "Tak av lerpannor": "A roof of clay tiles", "Tak av halm": "A roof of thatch",
+    ". Gäller nya hus och det hus du har valt": ". For new houses and the one picked",
+    "Tak av lerpannor. Gäller nya hus och det hus du har valt": "A roof of clay tiles. For new houses and the one picked",
+    "Tak av halm. Gäller nya hus och det hus du har valt": "A roof of thatch. For new houses and the one picked",
+    "Klicka på marken för ett hus, klicka på ett hus för att välja det. Dra i handtagen: rött bredare, blått djupare, grönt högre (en våning per 2,4 m), vitt eller huset självt flyttar det. Q E vrider, Delete tar bort": "Click on the ground for a house, click on a house to pick it. Drag the handles: red wider, blue deeper, green taller (a storey per 2.4 m), white or the house itself moves it. Q E turn it, Delete removes it",
     "Språk": "Language", "Svenska": "Svenska", "English": "English",
 }

@@ -10,6 +10,62 @@ const Catalog := preload("res://scripts/prop_catalog.gd")
 static func run(main: Node, name: String) -> void:
 	await _frames(main, 20)
 	match name:
+		"house_tool":
+			# the house tool by the mouse: a square house set down, made wider
+			# and taller by its handles, turned with E, given thatch; a round
+			# house beside it; then undo once
+			main.props.remove_near(0.0, 0.0, 9.0)
+			main.ui.tabs.current_tab = 2
+			await _frames(main, 3)
+			await _click(main, main.ui.buttons["Fyrkantigt hus"])
+			var d = main.data
+			var cam: Camera3D = main.rig.camera
+			var at := Vector3(1.5, d.sample_height(1.5, 0.5), 0.5)
+			await _click_at(main, cam.unproject_position(at))
+			var R = main.ruins
+			var H = main.house_tool
+			var show := func(label: String) -> void:
+				var r: Dictionary = H.selected
+				print("  %s: %d houses; picked %s size %.1f x %.1f, height %.1f (%d storeys), turn %d°, %s" % [label, R.records.filter(func(x): return x.kind == "house").size(),
+					r.get("shape", "-"), float(r.get("size", [0, 0])[0]), float(r.get("size", [0, 0])[1]), float(r.get("height", 0)), H.HouseBuilder.storeys(float(r.get("height", 1))), int(round(rad_to_deg(float(r.get("rot", 0))))), r.get("roof", "-")])
+			show.call("set down")
+			var handle_drag := func(name: String, by: Vector3) -> void:
+				await _frames(main, 2)
+				var h: Vector3 = H._handles[name].global_position
+				var a := cam.unproject_position(h)
+				var b := cam.unproject_position(h + by)
+				_mouse_move(a)
+				await _frames(main, 2)
+				_mouse_button(a, true)
+				for k in 12:
+					_mouse_move(a.lerp(b, (k + 1) / 12.0))
+					await _frames(main, 1)
+				_mouse_button(b, false)
+				await _frames(main, 3)
+			var rot := float(H.selected.rot)
+			await handle_drag.call("width", Vector3(cos(rot), 0.0, sin(rot)) * 1.2)
+			show.call("wider")
+			await handle_drag.call("height", Vector3(0.0, 2.6, 0.0))
+			show.call("taller")
+			var e := InputEventKey.new()
+			e.keycode = KEY_E
+			e.pressed = true
+			Input.parse_input_event(e)
+			await _frames(main, 3)
+			show.call("turned")
+			await _click(main, main.ui.buttons["Halmtak"])
+			show.call("thatch")
+			await _click(main, main.ui.buttons["Runt hus"])
+			var at2 := Vector3(-2.5, d.sample_height(-2.5, 2.5), 2.5)
+			await _click_at(main, cam.unproject_position(at2))
+			show.call("round")
+			main.brush.undo()
+			await _frames(main, 3)
+			show.call("undo")
+			main.brush.redo()
+			await _frames(main, 3)
+			H.selected = R.records.filter(func(x): return x.kind == "house")[0]
+			await _frames(main, 20)
 		"cottage":
 			# one thatched cottage, seen from --view_yaw=, close
 			main.props.remove_near(0.0, 0.0, 9.0)
@@ -2240,3 +2296,13 @@ static func _mouse_button(at: Vector2, pressed: bool) -> void:
 	e.position = at
 	e.global_position = at
 	Input.parse_input_event(e)
+
+
+## A click at a point on the screen.
+static func _click_at(main: Node, at: Vector2) -> void:
+	_mouse_move(at)
+	await _frames(main, 2)
+	_mouse_button(at, true)
+	await _frames(main, 1)
+	_mouse_button(at, false)
+	await _frames(main, 3)

@@ -19,7 +19,7 @@ signal stroke_began(tool: int, at: Vector3)
 signal stroke_ended(tool: int)
 
 enum Tool { RAISE, LOWER, SMOOTH, FLATTEN, LAND_ADD, LAND_REMOVE, PAINT, WATER, DRY, PLACE, REMOVE,
-		WALL, PILLAR, ARCH, STAIRS, DEMOLISH, FLOOR, STOREY, DOOR, WINDOW, CARVE, ROOTS }
+		WALL, PILLAR, ARCH, STAIRS, DEMOLISH, FLOOR, STOREY, DOOR, WINDOW, CARVE, ROOTS, HOUSE }
 
 ## Tools that move the ground, so ruins standing on it are rebuilt to follow.
 const SHAPING := [Tool.RAISE, Tool.LOWER, Tool.SMOOTH, Tool.FLATTEN, Tool.LAND_ADD, Tool.LAND_REMOVE, Tool.WATER, Tool.DRY, Tool.CARVE]
@@ -61,6 +61,8 @@ var _since_rebuild := 0.0
 var _undo: Array = []
 var _redo: Array = []
 var _decal: Decal
+## Houses are taken hold of, not painted (house_tool.gd).
+var house_tool
 var _ring: MeshInstance3D
 ## Floors and storeys painted with a square brush, edges along the grid, so
 ## they get straight sides and long walls. Shift draws them, and walls, in
@@ -148,6 +150,17 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if tool == Tool.HOUSE and house_tool:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				house_tool.press(event.position)
+			else:
+				house_tool.release()
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventKey and event.pressed and not event.echo and house_tool.key(event):
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			_begin_stroke(event.position)
@@ -675,6 +688,12 @@ func _below_surface(p: Vector3) -> bool:
 
 func _update_cursor() -> void:
 	var over_ui := get_viewport().gui_get_hovered_control() != null
+	if tool == Tool.HOUSE:
+		_decal.visible = false
+		_ring.visible = false
+		_update_ghost(true)
+		_update_hole_ghost(true)
+		return
 	_update_ghost(over_ui)
 	_update_hole_ghost(over_ui)
 	if _hit.is_empty() or over_ui:
