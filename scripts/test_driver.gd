@@ -10,6 +10,19 @@ const Catalog := preload("res://scripts/prop_catalog.gd")
 static func run(main: Node, name: String) -> void:
 	await _frames(main, 20)
 	match name:
+		"cottage":
+			# one thatched cottage, seen from --view_yaw=, close
+			main.props.remove_near(0.0, 0.0, 9.0)
+			var R = main.ruins
+			R.age = 0.1
+			R.add_house("square", Vector2(0.0, 1.0), Vector2(2.6, 2.2), 2.4, -0.5, "thatch", 13)
+			R.set_age(R.age)
+			main.rig.goal_yaw = deg_to_rad(main.args_yaw)
+			main.rig.goal_pitch = deg_to_rad(18.0)
+			main.rig.goal_distance = 10.0
+			main.rig.goal_target = Vector3(0.0, 1.5, 1.0)
+			main.ui.set_collapsed(true)
+			await _frames(main, 30)
 		"houses":
 			# a square house with a tiled roof, a tall round one with thatch,
 			# and a small thatched cottage; --age= ages them
@@ -22,7 +35,7 @@ static func run(main: Node, name: String) -> void:
 			R.add_house("round", Vector2(3.2, -1.8), Vector2(3.0, 3.0), 5.0, 0.0, "thatch", 12)
 			R.add_house("square", Vector2(2.8, 3.2), Vector2(2.6, 2.2), 2.4, -0.5, "thatch", 13)
 			R.set_age(R.age)
-			main.rig.goal_yaw = deg_to_rad(-20.0)
+			main.rig.goal_yaw = deg_to_rad(main.args_yaw if main.args_yaw != -12.0 else -20.0)
 			main.rig.goal_pitch = deg_to_rad(26.0)
 			main.ui.set_collapsed(true)
 			await _frames(main, 30)

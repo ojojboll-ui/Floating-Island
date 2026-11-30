@@ -67,7 +67,8 @@ static func build(data, r: Dictionary, age: float) -> Array:
 			side_min = minf(side_min, data.sample_height(p.x, p.y))
 		var height := top - (side_min - 0.12)
 		var holes := _holes(path, k, r.shape == "round", n, sh, height)
-		RuinBuilder.wall(data, path, int(r.seed) + 31 * (k + 1), height, w.z, [], w.z <= 0.0, holes, NAN, st)
+		# no stone above the eaves, where the roof starts
+		RuinBuilder.wall(data, path, int(r.seed) + 31 * (k + 1), height, w.z, [], w.z <= 0.0, holes, top - 0.02, st)
 		_bands(st, rng, path, r.shape == "round", ground_min - 0.12, n, sh, w.z)
 	if r.shape == "round":
 		_cone(st, roof, rng, r, top, w)
@@ -203,13 +204,15 @@ static func _gable_roof(st: Stones, roof: Stones, rng: RandomNumberGenerator, r:
 	# with the walls
 	for end: float in [-1.0, 1.0]:
 		var face := base + ax * end * (along * 0.5)
-		var basis := Basis(ay, Vector3.UP, ax)
+		var basis := _right(Basis(ay, Vector3.UP, ax))
 		var rows := int(rise / 0.25)
 		for k in rows:
 			var y := 0.13 + k * 0.25
 			if w.z > 0.0 and rng.randf() < w.z * (0.3 + float(k) / rows):
 				break
-			var span := (half + 0.05) * (1.0 - (y + 0.12) / rise) * 2.0
+			# the row's outer stones stay under the roof's slope: their top
+			# corner meets it at most
+			var span := ((rise - (y + 0.14)) / tan(pitch) - 0.04) * 2.0
 			if span < 0.3:
 				break
 			var count := maxi(1, int(span / 0.55))
@@ -257,7 +260,7 @@ static func _gable_roof(st: Stones, roof: Stones, rng: RandomNumberGenerator, r:
 				# each piece tipped a little more than the slope, so its lower
 				# end stands proud of the one below
 				var tip := Basis(ax, deg_to_rad(4.0 if not thatch else 2.0))
-				var basis := tip * Basis(ax, normal, down)
+				var basis := tip * _right(Basis(ax, normal, down))
 				if thatch:
 					# bundles of straw: of uneven width and lie, softly rounded,
 					# the eave course thickest
@@ -279,7 +282,7 @@ static func _gable_roof(st: Stones, roof: Stones, rng: RandomNumberGenerator, r:
 		var c2 := _tile_tint(rng, thatch)
 		if not thatch:
 			c2 = Color(c2.darkened(0.12), TILE)
-		RuinBuilder.block(roof, p, Basis(ax, Vector3.UP, ay), Vector3(0.31, 0.16 if not thatch else 0.3, 0.26 if not thatch else 0.5), c2, 0.05 if not thatch else 0.12)
+		RuinBuilder.block(roof, p, _right(Basis(ax, Vector3.UP, ay)), Vector3(0.31, 0.16 if not thatch else 0.3, 0.26 if not thatch else 0.5), c2, 0.05 if not thatch else 0.12)
 
 
 ## A round house's cone: rafters from the eave to the top, and rings of
@@ -324,7 +327,7 @@ static func _cone(st: Stones, roof: Stones, rng: RandomNumberGenerator, r: Dicti
 			var p := apex + down * d + normal * (thick * 0.5 + 0.08)
 			if _missing(noise, p, w.x, rng):
 				continue
-			var basis := Basis(tangent, deg_to_rad(4.0 if not thatch else 2.0)) * Basis(tangent, normal, down)
+			var basis := Basis(tangent, deg_to_rad(4.0 if not thatch else 2.0)) * _right(Basis(tangent, normal, down))
 			var eave := 1.0 + 0.6 * float(row == 0)
 			var size := Vector3(TAU * ring_r / count + (0.12 if thatch else 0.03), thick * eave, piece_l)
 			if thatch:
@@ -335,13 +338,21 @@ static func _cone(st: Stones, roof: Stones, rng: RandomNumberGenerator, r: Dicti
 		RuinBuilder.block(roof, apex + Vector3(0.0, 0.12, 0.0), Basis.IDENTITY, Vector3(0.32, 0.32 if thatch else 0.22, 0.32), _tile_tint(rng, thatch), 0.1)
 
 
+## A basis that does not mirror: a mirrored one turns a block's faces
+## inside out, and the back of the roof showed hollow pieces.
+static func _right(b: Basis) -> Basis:
+	if b.determinant() < 0.0:
+		b.x = -b.x
+	return b
+
+
 ## A square timber from a to b, its width side along `side`.
 static func _beam(st: Stones, a: Vector3, b: Vector3, side: Vector3, size: Vector2, c: Color) -> void:
 	var along := (b - a).normalized()
 	var x := side.normalized()
 	x = (x - along * x.dot(along)).normalized()
 	var y := along.cross(x).normalized()
-	RuinBuilder.block(st, (a + b) * 0.5, Basis(x, y, along), Vector3(size.x, size.y, a.distance_to(b)), c, 0.02)
+	RuinBuilder.block(st, (a + b) * 0.5, _right(Basis(x, y, along)), Vector3(size.x, size.y, a.distance_to(b)), c, 0.02)
 
 
 ## The highest point of a house's roof as built, for picking and for what
