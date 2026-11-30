@@ -236,6 +236,20 @@ static func _gable_roof(st: Stones, roof: Stones, rng: RandomNumberGenerator, r:
 
 	# the covering: rows from the eave up, overlapping
 	var slope_len := (half + OVERHANG) / cos(pitch)
+	if thatch:
+		var tiers := clampi(int(round(slope_len / 0.85)), 2, 4)
+		var width := along + OVERHANG * 2.0
+		var count := maxi(2, int(round(width / 1.35)))
+		for side: float in [-1.0, 1.0]:
+			var down := (ay * side * cos(pitch) + Vector3(0.0, -sin(pitch), 0.0)).normalized()
+			var normal := (ay * side * sin(pitch) + Vector3(0.0, cos(pitch), 0.0)).normalized()
+			var ridge := base + Vector3(0.0, rise, 0.0)
+			_thatch_tiers(roof, rng, noise, w.x, ridge, ax, down, normal, width, slope_len, tiers, count)
+		# a pole along the ridge holds the top down
+		var pole_y := base + Vector3(0.0, rise + 0.34, 0.0)
+		if rng.randf() > w.y:
+			_beam(roof, pole_y - ax * (along * 0.5 + OVERHANG + 0.15), pole_y + ax * (along * 0.5 + OVERHANG + 0.15), ay, Vector2(0.12, 0.12), _wood(rng))
+		return
 	var piece_l := 0.62 if thatch else TILE_L
 	var piece_w := 0.8 if thatch else TILE_W
 	var thick := 0.22 if thatch else 0.035
@@ -307,6 +321,29 @@ static func _cone(st: Stones, roof: Stones, rng: RandomNumberGenerator, r: Dicti
 			var out := Vector3(cos(a), 0.0, sin(a))
 			_beam(roof, c + out * rad + Vector3(0.0, eave_y, 0.0), apex, out.cross(Vector3.UP), Vector2(0.12, 0.14), _wood(rng))
 	var slope_len := rad / cos(pitch)
+	if thatch:
+		var tiers := clampi(int(round(slope_len / 0.85)), 2, 4)
+		var tier_l := slope_len / tiers * 1.35
+		for t in tiers:
+			# rings of bundles from the eave up, each tier sitting on the one below
+			var d_top := slope_len - tier_l - (tiers - 1 - t) * (slope_len - tier_l) / maxf(tiers - 1, 1)
+			d_top = maxf(d_top, 0.0)
+			var ring_r := (d_top + tier_l * 0.5) * cos(pitch)
+			var count := maxi(4, int(round(TAU * ring_r / 1.2)))
+			for i in count:
+				var a := TAU * (i + 0.5 * (t % 2)) / count
+				var out := Vector3(cos(a), 0.0, sin(a))
+				var down := (out * cos(pitch) + Vector3(0.0, -sin(pitch), 0.0)).normalized()
+				var normal := (out * sin(pitch) + Vector3(0.0, cos(pitch), 0.0)).normalized()
+				var tangent := normal.cross(down).normalized()
+				var top_c := apex + down * d_top
+				var bw := TAU * (d_top + tier_l * 0.6) * cos(pitch) / count + 0.25
+				_bundle(roof, rng, noise, w.x, top_c, tangent, down, normal, bw, tier_l, 0.1 + (tiers - 1 - t) * 0.0 + 0.12 * (tiers - 1 - t) * 0.0 + 0.06 * t)
+		# a knot of straw on the top, and the pole's end through it
+		if rng.randf() > w.x:
+			RuinBuilder.block(roof, apex + Vector3(0.0, 0.18, 0.0), Basis.IDENTITY, Vector3(0.5, 0.42, 0.5), _tile_tint(rng, true), 0.2)
+			_beam(roof, apex + Vector3(0.0, 0.2, 0.0), apex + Vector3(0.0, 0.7, 0.0), Vector3.RIGHT, Vector2(0.09, 0.09), _wood(rng))
+		return
 	var piece_l := 0.62 if thatch else TILE_L
 	var thick := 0.22 if thatch else 0.035
 	var step := piece_l * (0.45 if thatch else 0.72)
@@ -336,6 +373,63 @@ static func _cone(st: Stones, roof: Stones, rng: RandomNumberGenerator, r: Dicti
 	# a cap on the very top
 	if rng.randf() > w.x:
 		RuinBuilder.block(roof, apex + Vector3(0.0, 0.12, 0.0), Basis.IDENTITY, Vector3(0.32, 0.32 if thatch else 0.22, 0.32), _tile_tint(rng, thatch), 0.1)
+
+
+## A gable slope's thatch: `tiers` layers from the ridge down to the eave,
+## each a row of `count` thick bundles, every layer lying over the top of
+## the one below it with its fringe hanging over it.
+static func _thatch_tiers(roof: Stones, rng: RandomNumberGenerator, noise: FastNoiseLite, gone: float, ridge: Vector3,
+		across: Vector3, down: Vector3, normal: Vector3, width: float, slope_len: float, tiers: int, count: int) -> void:
+	var tier_l := slope_len / tiers * 1.35
+	for t in tiers:
+		# t 0 is the eave's layer; the higher ones lie further out, over it
+		var d_top := (slope_len - tier_l) * (1.0 - float(t) / maxf(tiers - 1, 1))
+		var lift := 0.1 + 0.07 * t
+		var bw := width / count
+		for i in count:
+			var x := -width * 0.5 + bw * (i + 0.5)
+			_bundle(roof, rng, noise, gone, ridge + across * x + down * d_top, across, down, normal, bw + 0.22, tier_l, lift)
+
+
+## One bundle of straw: a thick, soft, bulging pad from `top` down the slope,
+## `w` wide and `l` long, `lift` out from the rafters, and along its lower
+## edge a fringe of stalks hanging over whatever is below.
+static func _bundle(roof: Stones, rng: RandomNumberGenerator, noise: FastNoiseLite, gone: float, top: Vector3,
+		across: Vector3, down: Vector3, normal: Vector3, w: float, l: float, lift: float) -> void:
+	var mid := top + down * (l * 0.5) + normal * (lift + 0.16)
+	if _missing(noise, mid, gone, rng):
+		return
+	var basis := _right(Basis(across, normal, down))
+	var thick := 0.36 * rng.randf_range(0.9, 1.15)
+	RuinBuilder.block(roof, mid + across * rng.randf_range(-0.05, 0.05), basis, Vector3(w * rng.randf_range(0.97, 1.06), thick, l), _tile_tint(rng, true), 0.14)
+	# the swell in its middle, a little lighter where the light catches it
+	RuinBuilder.block(roof, mid + normal * (thick * 0.22) - down * (l * 0.08), basis, Vector3(w * 0.7, thick * 0.7, l * 0.62), Color(_tile_tint(rng, true).lightened(0.06), STRAW), 0.16)
+	# loose stalks over its lower part, lying down the slope, so the pad
+	# reads as straw and not as a cushion
+	var loose := int(w * l * 40.0)
+	for k in loose:
+		var u := rng.randf_range(-0.48, 0.48) * w
+		var v := rng.randf_range(0.35, 0.98) * l
+		var len0 := rng.randf_range(0.14, 0.3)
+		var at0 := top + across * u + down * v + normal * (lift + 0.16 + thick * 0.5 + 0.01) + down * (len0 * 0.3)
+		var b0 := _right(Basis(across, normal, down)) * Basis(normal, rng.randf_range(-0.2, 0.2))
+		RuinBuilder.block(roof, at0, b0, Vector3(0.035, 0.02, len0), _tile_tint(rng, true), 0.008)
+	# the fringe: two rows of stalks of uneven length hanging from the lower
+	# edge, the outer row longer
+	var edge := top + down * l + normal * (lift + 0.1)
+	var hang := (down * 0.5 + Vector3.DOWN * 0.5).normalized()
+	var side := hang.cross(across).normalized()
+	var strands := int(w / 0.035)
+	for row in 2:
+		for k in strands:
+			var x := -w * 0.5 + w * (k + rng.randf()) / strands
+			var len := rng.randf_range(0.14, 0.42) * (0.75 + 0.35 * row) * (1.0 - 0.6 * pow(absf(x) / (w * 0.5), 4.0))
+			var at := edge + across * x + normal * (rng.randf_range(-0.1, 0.06) + 0.1 * row) + hang * (len * 0.5 - 0.05)
+			var b := _right(Basis(across, side, hang)) * Basis(Vector3.FORWARD, rng.randf_range(-0.2, 0.2))
+			var c := _tile_tint(rng, true)
+			if row == 0:
+				c = Color(c.darkened(0.15), STRAW)
+			RuinBuilder.block(roof, at, b, Vector3(0.04, 0.022, len), c, 0.008)
 
 
 ## A basis that does not mirror: a mirrored one turns a block's faces
